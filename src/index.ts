@@ -3,27 +3,48 @@ import mongoose from "mongoose";
 import cors from "cors";
 import dotenv from "dotenv";
 import path from "path";
-import { default as videoRoutes } from "./routes/videoRoutes.js"; // 👈 Fixed default import
+import { default as videoRoutes } from "./routes/videoRoutes.js";
 
 dotenv.config();
 
 const app = express();
 
-// Allow all origins for development (we can restrict this later to your Vercel URL)
+// ==========================================
+// CORS CONFIGURATION
+// ==========================================
+// We use app.options('*', ...) to explicitly handle preflight requests
+// which are required for multipart/form-data (file uploads).
 app.use(
   cors({
     origin: "*",
-    methods: ["GET", "POST"],
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allowedHeaders: [
+      "Content-Type",
+      "Authorization",
+      "X-Requested-With",
+      "Accept",
+    ],
   }),
 );
+
+// Handle preflight requests explicitly
+app.options("*", cors());
+
+// ==========================================
+// MIDDLEWARE
+// ==========================================
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
 // Serve static files (processed videos)
-// Note: Since we are using ES modules, we use process.cwd() instead of __dirname
 app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
 
+// Routes
 app.use("/api/video", videoRoutes);
 
+// ==========================================
+// SERVER & DATABASE
+// ==========================================
 const PORT = process.env.PORT || 8000;
 const MONGO_URI =
   process.env.MONGO_URI || "mongodb://127.0.0.1:27017/video_converter";
