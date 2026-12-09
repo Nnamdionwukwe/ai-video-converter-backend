@@ -1,6 +1,6 @@
-import { Request, Response } from "express";
-import VideoJob from "../models/VideoJob";
-import { videoQueue } from "../queues/videoQueue";
+import type { Request, Response } from "express";
+import VideoJob from "../models/VideoJob.js"; // 👈 .js extension
+import { videoQueue } from "../queues/videoQueue.js"; // 👈 .js extension
 
 export const uploadVideo = async (req: Request, res: Response) => {
   try {
@@ -16,21 +16,18 @@ export const uploadVideo = async (req: Request, res: Response) => {
         .json({ error: "Invalid resolution. Choose 1080p, 2k, or 4k." });
     }
 
-    // 1. Save initial record to DB
     const newJob = await VideoJob.create({
       originalName: req.file.originalname,
       resolution: resolution,
       inputPath: req.file.path,
     });
 
-    // 2. Add job to the processing queue
     await videoQueue.add("upscale-video", {
       jobId: newJob._id.toString(),
       inputPath: req.file.path,
       resolution: resolution,
     });
 
-    // 3. Respond immediately to the client
     res.status(202).json({
       message: "Video uploaded and queued for processing",
       jobId: newJob._id,
@@ -52,7 +49,7 @@ export const getJobStatus = async (req: Request, res: Response) => {
       status: job.status,
       progress: job.progress,
       downloadUrl: job.status === "completed" ? job.outputPath : null,
-      errorMessage: job.errorMessage, // 👈 Add this line
+      errorMessage: job.errorMessage,
     });
   } catch (error) {
     res.status(500).json({ error: "Error fetching job status" });

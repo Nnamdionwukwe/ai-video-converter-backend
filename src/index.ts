@@ -3,28 +3,25 @@ import mongoose from "mongoose";
 import cors from "cors";
 import dotenv from "dotenv";
 import path from "path";
-import videoRoutes from "./routes/videoRoutes";
+import { default as videoRoutes } from "./routes/videoRoutes.js"; // 👈 Fixed default import
 
-// Load environment variables
 dotenv.config();
 
 const app = express();
 
-// Middleware
-app.use(cors()); // Allow frontend to communicate
+app.use(cors());
 app.use(express.json());
 
-// Serve processed files statically so users can download them
-app.use("/uploads", express.static(path.join(__dirname, "../uploads")));
+// Serve static files (processed videos)
+// Note: Since we are using ES modules, we use process.cwd() instead of __dirname
+app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
 
-// Routes
 app.use("/api/video", videoRoutes);
 
 const PORT = process.env.PORT || 8000;
 const MONGO_URI =
   process.env.MONGO_URI || "mongodb://127.0.0.1:27017/video_converter";
 
-// Connect to Database and start server
 mongoose
   .connect(MONGO_URI)
   .then(() => {

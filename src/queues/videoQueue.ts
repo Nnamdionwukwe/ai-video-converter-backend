@@ -1,66 +1,55 @@
-import { Queue, Worker, Job } from "bullmq";
+import { Queue, Worker } from "bullmq";
+import type { Job } from "bullmq";
 import IORedis from "ioredis";
 import ffmpeg from "fluent-ffmpeg";
 import path from "path";
-import VideoJob from "../models/VideoJob";
+import VideoJob from "../models/VideoJob.js"; // 👈 .js extension
 
-// ==========================================
-// FFmpeg Configuration (Environment Aware)
-// ==========================================
-// Locally (Mac): FFMPEG_PATH=/opt/homebrew/bin/ffmpeg
-// Production (Coolify Alpine Linux): FFMPEG_PATH=/usr/bin/ffmpeg
+// FFmpeg Configuration
 if (process.env.FFMPEG_PATH) {
   ffmpeg.setFfmpegPath(process.env.FFMPEG_PATH);
-  // ffprobe usually sits in the same directory as ffmpeg
   ffmpeg.setFfprobePath(process.env.FFMPEG_PATH.replace("ffmpeg", "ffprobe"));
 }
 
-// ==========================================
-// Redis Connection
-// ==========================================
-const connection = new IORedis(
+// 👈 Cast IORedis to any to bypass TypeScript ES module construct error
+const RedisClient = IORedis as any;
+const connection = new RedisClient(
   process.env.REDIS_URL || "redis://127.0.0.1:6379",
   {
     maxRetriesPerRequest: null,
-    enableReadyCheck: false, // Required for BullMQ
+    enableReadyCheck: false,
   },
 );
 
-// 1. Create the Queue
 export const videoQueue = new Queue("video-processing", { connection });
 
-// 2. Create the Worker that processes jobs
 export const videoWorker = new Worker(
   "video-processing",
   async (job: Job) => {
     const { jobId, inputPath, resolution } = job.data;
 
-    // Update DB status to processing
     await VideoJob.findByIdAndUpdate(jobId, { status: "processing" });
 
     const outputFilename = `processed-${jobId}.mp4`;
-    // Resolve path to the root 'uploads' folder
-    const outputPath = path.join(__dirname, `../../uploads/${outputFilename}`);
 
-    // Map resolution to FFmpeg scale parameters
-    // Note: '-2' ensures the width is divisible by 2 (required by H.264)
+    // 👈 __dirname doesn't exist in ES modules, use process.cwd()
+    const outputPath = path.join(process.cwd(), "uploads", outputFilename);
+
     let scale = "1920:-2";
     if (resolution === "2k") scale = "2560:-2";
     if (resolution === "4k") scale = "3840:-2";
 
     return new Promise((resolve, reject) => {
       ffmpeg(inputPath)
-        // 🚨 NOTE: In the future, we will replace this FFmpeg scale
-        // with actual AI frame extraction and upscaling here.
         .outputOptions([
           "-vf",
           `scale=${scale}:flags=lanczos`,
           "-c:v",
           "libx264",
           "-preset",
-          "fast", // Changed to 'fast' so it doesn't take forever on CPU servers
+          "fast",
           "-crf",
-          "18", // High quality output
+          "18",
           "-c:a",
           "aac",
           "-b:a",
@@ -68,8 +57,6 @@ export const videoWorker = new Worker(
         ])
         .on("progress", async (progress) => {
           const percent = Math.round(progress.percent || 0);
-
-          // Update DB and Queue progress
           await VideoJob.findByIdAndUpdate(jobId, { progress: percent });
           await job.updateProgress(percent);
         })
@@ -94,6 +81,6 @@ export const videoWorker = new Worker(
   },
   {
     connection,
-    concurrency: 1, // Process one video at a time to prevent CPU/RAM overload
+    concurrency: 1,
   },
 );
