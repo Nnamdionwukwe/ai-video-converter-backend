@@ -12,8 +12,8 @@ const app = express();
 // ==========================================
 // CORS CONFIGURATION
 // ==========================================
-// We use app.options('*', ...) to explicitly handle preflight requests
-// which are required for multipart/form-data (file uploads).
+// The cors() middleware handles preflight OPTIONS requests automatically.
+// We do NOT need app.options('*', ...) in Express 5 (it causes a crash).
 app.use(
   cors({
     origin: "*",
@@ -26,9 +26,6 @@ app.use(
     ],
   }),
 );
-
-// Handle preflight requests explicitly
-app.options("*", cors());
 
 // ==========================================
 // MIDDLEWARE
